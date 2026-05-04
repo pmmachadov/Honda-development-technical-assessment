@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+frontend/dist/
+
+# MongoDB local data & binaries (descargados para desarrollo local)
+data/
+mongodb-bin/
+mongodb-tools/
+mongosh/
+tools/
+*.zip
+*.exe
+
+# Exploration & demo scripts (auxiliares, no parte de la solución)
+scripts/
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Environment
+.env
+.env.local
+
+# OS
+.DS_Store
+Thumbs.db

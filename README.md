@@ -1,199 +1,149 @@
 # Development Technical Assessment (MERN Stack)
 
-## Environment
+## Environment Requirements
 
-To complete this technical assessment, you will need:
+- **Node.js** v22+ (tested on v24.14.1)
+- **MongoDB** v8.0+
+- **pnpm** v10+ (used as package manager)
 
-- Node.js v22
-- MongoDB v8.0
+## Project Structure
 
-A MongoDB dump is available at the following location:
-[./resources/database/dev-interview](./resources/database/dev-interview)
-
----
-
-## Objective
-
-This assessment is designed to evaluate your ability to:
-
-- Work with data structures and algorithms
-- Design efficient MongoDB aggregation pipelines
-- Build clean, maintainable backend code (Node.js / Express /Mongoose)
-- Apply frontend development fundamentals using React
-- Deliver clear, scalable, and well-structured solutions
-
----
-
-## 1. JavaScript — Data Processing & Algorithms
-
-### Exercise 1
-
-Given the following array of transactions:
-
-```javascript
-[
-  { userId: "u1", amount: 100 },
-  { userId: "u2", amount: -50 },
-  { userId: "u1", amount: -30 },
-  { userId: "u3", amount: 200 },
-  { userId: "u2", amount: 70 }
-]
+```
+.
+├── backend/            # Node.js + Express + Mongoose API
+│   └── src/
+│       ├── config/     # Database connection
+│       ├── controllers/# HTTP handlers
+│       ├── middleware/ # Validation & error handling
+│       ├── models/     # Mongoose schemas
+│       ├── routes/     # API routes
+│       └── services/   # Business logic
+├── exercises/          # JavaScript & MongoDB exercise solutions
+│   ├── js-exercises.js
+│   └── mongodb-pipelines.js
+├── frontend/           # React + Vite UI
+│   └── src/
+│       ├── components/ # Reusable UI components
+│       └── hooks/      # Custom React hooks
+├── resources/          # Original assessment assets (MongoDB dump)
+│   └── database/
+└── scripts/            # Helper exploration scripts
 ```
 
-#### Requirements
+## Setup Instructions
 
-Implement a function that:
+### 1. Install Dependencies
 
-- Calculates the total balance per user
-- Returns users sorted by balance (descending)
-- Identifies whether each user has a negative balance
-
-#### Expected Output Format
-
-```javascript
-{ userId: "u1", balance: 70, isNegative: false }
+```bash
+pnpm install
 ```
 
-#### Considerations
+### 2. Start MongoDB & Restore Dump
 
-- The input may contain a large number of records
-- Optimize for time and space complexity
+Ensure MongoDB v8.0 is running locally on the default port (`27017`) or update `backend/src/config/database.js` accordingly.
 
----
+Restore the provided dump:
 
-### Exercise 2 — Optimization
+```bash
+mongorestore --db dev-interview resources/database/dev-interview
+```
 
-Refactor and optimize the following function:
+### 3. Start the Backend
 
-```javascript
-function getTopUsers(transactions) {
-  let result = [];
+```bash
+pnpm dev:backend
+```
 
-  for (let i = 0; i < transactions.length; i++) {
-    let total = 0;
+The API will be available at `http://localhost:3001`.
 
-    for (let j = 0; j < transactions.length; j++) {
-      if (transactions[j].userId === transactions[i].userId) {
-        total += transactions[j].amount;
-      }
-    }
+### 4. Start the Frontend
 
-    result.push({ userId: transactions[i].userId, total });
-  }
+```bash
+pnpm dev:frontend
+```
 
-  return result;
+The UI will be available at `http://localhost:3000`.
+
+> The Vite dev server proxies `/api` requests to the backend automatically.
+
+## API Endpoints
+
+### `GET /users/transactions`
+
+Returns the balance per user (sum of completed transactions).
+
+**Query Parameters:**
+- `minBalance` (optional, number >= 0): Filter users with balance greater than or equal to this value.
+
+**Example Response:**
+```json
+{
+  "data": [
+    { "userId": "...", "userName": "User 70", "userEmail": "user70@sample.com", "balance": 19107.84 }
+  ],
+  "count": 1
 }
 ```
 
-#### Requirements
+## Solutions Overview
 
-- Improve performance (time complexity)
-- Eliminate duplicated results
+### 1. JavaScript — Data Processing & Algorithms
 
----
+**Exercise 1:** Implemented `calculateUserBalances()` using a single-pass `Map` to accumulate balances per user, then mapping to the desired output format and sorting descending.  
+**Complexity:** O(n) time, O(u) space (u = unique users).
 
-## 2. MongoDB — Aggregation Pipelines
+**Exercise 2:** Refactored `getTopUsers()` from O(n²) nested loops to a single O(n) pass using a `Map`, eliminating duplicate results naturally.
 
-### Exercise 1
+### 2. MongoDB — Aggregation Pipelines
 
-Using the `users`, `orders`, and `orderItems` collections, compute the following:
+**Exercise 1 (User Spending):** Joins `orders` → `orderItems` to calculate order totals (`quantity * price`), groups by user, filters `totalSpent > 500` for completed orders only, and sorts descending.
 
-For each user, return:
+**Exercise 2 (Mismatched Transactions):** Identifies completed transactions whose `amount` does not match the computed order total from `orderItems`. Uses a tolerance of `0.01` to avoid floating-point false positives.
 
-- User name
-- Total number of orders
-- Total amount spent
-- Include only users with total spending greater than 500 (consider only completed orders)
-- Sort results by total spending (descending)
+**Exercise 3 (Retried Orders):** Finds orders with multiple transactions where at least one initially failed. Returns the most recent transaction details and the current order status.
 
----
+### 3. Backend — Node.js, Express, Mongoose
 
-### Exercise 2
+- **Layered architecture:** Controller → Service → Model
+- **Input validation:** `Zod` schema for query parameters (`minBalance` must be >= 0)
+- **Error handling:** Centralized middleware returning consistent JSON errors
+- **Business logic decoupled** from routing via the service layer
+- **Aggregation pipeline** executed directly in MongoDB for performance
 
-Using the `transactions`, `users`, `orders`, and `orderItems` collections, identify completed transactions that do not match the corresponding order amount.
+### 4. Frontend — React
 
-For each transaction, return:
+- **Single Source of Truth:** All filter/sort state lives in `App.jsx`
+- **`useMemo`** for derived data (filtered + sorted list) to avoid unnecessary re-renders
+- **`React.memo`** on child components (`Filters`, `UserList`)
+- **Custom hook `useUsers`** encapsulates data fetching, loading, and error states
+- **Debounced server filtering** via `minBalance` (triggers a new API call), with client-side name filtering and sorting for responsiveness
 
-- User name
-- User email
-- Transaction ID
-- Transaction amount
-- Order ID
-- Order amount
+## Assumptions & Trade-offs
 
----
+1. **MongoDB IDs:** The dump stores IDs as strings that MongoDB interprets as `ObjectId`. All `$lookup` stages rely on this implicit type matching.
+2. **Transaction-Order Link:** Only ~1,550 of 1,850 transactions include an `orderId`. Exercises 2 and 3 in MongoDB only consider transactions that have this field.
+3. **Order Amount Calculation:** Orders do not have a pre-computed total. The amount is always derived dynamically from `orderItems` (`quantity * price`).
+4. **Currency & Rounding:** Balances are rounded to 2 decimal places. The mismatch detection in Exercise 2 allows a 0.01 tolerance to handle minor floating-point discrepancies.
+5. **Proxy in Development:** The frontend Vite config proxies `/api` to the backend. In production, both would typically be served behind a reverse proxy or the frontend would point to an absolute API URL.
 
-### Exercise 3
+## Scripts
 
-Using the `transactions` and `orders` collections, identify orders where a transaction initially failed and was later retried.
+```bash
+# Run JavaScript exercises
+node exercises/js-exercises.js
 
-For each order, return:
+# Run MongoDB aggregation exercises (requires running MongoDB)
+node exercises/mongodb-pipelines.js
 
-- Order ID
-- Total number of transactions
-- Date of the most recent transaction
-- Status of the most recent transaction
-- ID of the most recent transaction
-- Order status
+# Run backend
+pnpm dev:backend
 
----
+# Run frontend
+pnpm dev:frontend
+```
 
-## 4. Backend — Node.js, Express, Mongoose
+## Submission Notes
 
-### Objective
-
-Design and implement the following REST API endpoint:
-
-GET /users/transactions
-
-### Requirements
-
-The endpoint must:
-
-- Retrieve data from MongoDB
-- Return:
-
-  - The balance per user (sum of completed transactions)
-- Support filtering via query parameter:
-
-?minBalance=0
-
-### Technical Expectations
-
-- Follow a layered architecture (e.g. controller + service)
-- Validate input parameters
-- Implement proper error handling
-- Keep business logic decoupled from routing
-
----
-
-## 5. Frontend — React
-
-Build a simple UI that:
-
-- Displays a list of users and their balances
-- Allows filtering by minimum balance
-- Allows filtering by user name
-- Supports sorting (e.g. by balance or user name)
-
-### Considerations
-
-- Avoid unnecessary re-renders
-- Handle loading and error states appropriately
-- Keep components simple, modular, and readable
-- Use React Hooks
-- Follow the Single Source of Truth (SSOT) principle
-
----
-
-## Submission
-
-Please provide:
-
-- Source code (Git repository)
-- Clear instructions to run the project
-- Any assumptions, trade-offs, or design decisions made
-
----
-
-Good luck! 🚀
+- All code is committed to this repository.
+- The solution is intentionally kept simple and modular to demonstrate maintainability.
+- No external UI libraries were used to keep bundle size minimal and focus on fundamentals.
